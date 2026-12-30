@@ -112,7 +112,6 @@ function photoHtml(x) {
 }
 function rowHtml(x) {
   const tel = x.contacts ? `<a class="nw" href="tel:${esc(x.contacts.replace(/[^0-9+]/g, ''))}">${esc(x.contacts)}</a>` : '';
-  const opts = Object.keys(ORDER).map(o => `<option${o === x.status ? ' selected' : ''}>${o}</option>`).join('');
   return `<tr>
     <td data-l="상태"><span class="chip s${ORDER[x.status] || 1}">${esc(x.status)}</span></td>
     <td data-l="접수일" class="nw">${x.received ? esc(x.received) : '<span class="soft">날짜 확인</span>'}</td>
@@ -120,7 +119,7 @@ function rowHtml(x) {
     <td data-l="접수자"><div class="who">${esc(x.from)}${tel}</div></td>
     <td data-l="내용" class="body"><div class="line"><button class="more" type="button" data-more aria-expanded="false" title="눌러서 전체 내용 보기"><span class="desc">${esc(x.desc)}</span>${x.note.trim() ? `<span class="memo">💬 ${esc(x.note)}</span>` : ''}</button>${photoHtml(x)}</div></td>
     <td data-l="완료일" class="nw">${esc(x.fixed || '-')}</td>
-    ${S.admin ? `<td data-l="관리"><div class="acts"><select data-act="status" data-row="${x.row}" aria-label="상태 변경">${opts}</select><button class="btn ghost sm" type="button" data-act="note" data-row="${x.row}">조치</button><button class="btn danger sm" type="button" data-act="del" data-row="${x.row}">삭제</button></div></td>` : ''}</tr>`;
+    <td data-l="관리"><div class="acts"><button class="btn ghost sm" type="button" data-act="manage" data-row="${x.row}" aria-label="${esc(x.location)} 접수 건 관리">🔧 관리</button>${S.admin ? `<button class="btn danger sm" type="button" data-act="del" data-row="${x.row}">삭제</button>` : ''}</div></td></tr>`;
 }
 function table() {
   const now = new Date(), ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -133,7 +132,7 @@ function table() {
   const html = f.slice(st, st + PER).map(rowHtml).join('') || `<tr><td colspan="7" class="empty">${S.list.length ? '조건에 맞는 내역이 없습니다.' : '아직 접수된 내역이 없습니다.'}</td></tr>`;
   if (html !== S.sig) {
     S.sig = html;
-    $('#thead').innerHTML = '<tr>' + ['상태', '접수일', '위치', '접수자', '고장 내역 및 조치 결과', '완료일'].concat(S.admin ? ['관리'] : []).map(h => `<th>${h}</th>`).join('') + '</tr>';
+    $('#thead').innerHTML = '<tr>' + ['상태', '접수일', '위치', '접수자', '고장 내역 및 조치 결과', '완료일'].concat('관리').map(h => `<th>${h}</th>`).join('') + '</tr>';
     $('#rows').innerHTML = html;
   }
   $('#pinfo').textContent = f.length ? `총 ${f.length}건 중 ${st + 1}-${Math.min(st + PER, f.length)}` : '총 0건';
@@ -230,7 +229,7 @@ function ask({ title, body, ok, danger, run }) {
     catch (x) { err.textContent = x.message; b.disabled = false; b.textContent = ok; }
   };
   dlg.showModal();
-  const i = f.querySelector('input,textarea'); if (i) i.focus();
+  const i = f.querySelector('input:checked,input,textarea'); if (i) i.focus();
 }
 const fld = (l, n, v, a) => `<label class="fld"><span>${l}</span><input name="${n}" value="${esc(v)}" ${a || ''}></label>`;
 $('#adminBtn').onclick = () => {
@@ -254,23 +253,24 @@ $('#logoutBtn').onclick = async () => {
   setToken(''); location.reload();
 };
 
-/* ---------- 목록 조작 (관리자) ---------- */
+/* ---------- 목록 조작 (관리: 교직원 / 삭제: 관리자) ---------- */
 const item = el => S.list.find(x => x.row === +el.dataset.row);
-$('#rows').addEventListener('change', async e => {
-  const sel = e.target; if (sel.dataset.act !== 'status') return;
-  const x = item(sel); sel.disabled = true;
-  try { await call('status', { row: x.row, key: x.key, status: sel.value }); toast('상태를 바꿨습니다.'); } catch (err) { toast(err.message, true); }
-  S.sig = ''; await refresh();
-});
 $('#rows').addEventListener('click', e => {
   const m = e.target.closest('[data-more]');
   if (m) { m.setAttribute('aria-expanded', String(m.closest('tr').classList.toggle('open'))); return; }
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const x = item(b), head = `<p class="hint"><b>${esc(x.location)}</b> · ${esc(x.desc.slice(0, 80))}</p>`;
-  if (b.dataset.act === 'note') ask({
-    title: '💬 조치 내용', ok: '저장하기',
-    body: `${head}<label class="fld"><span>처리한 내용</span><textarea name="note" rows="4" maxlength="2000">${esc(x.note)}</textarea></label>`,
-    run: async d => { await call('note', { row: x.row, key: x.key, note: d.note }); toast('조치 내용을 저장했습니다.'); refresh(); }
+  if (b.dataset.act === 'manage') ask({
+    title: '🔧 접수 건 관리', ok: '저장하기',
+    body: `${head}<fieldset class="pickst"><legend>처리 상태</legend>${Object.keys(ORDER).map(o => `<label><input type="radio" name="status" value="${o}"${o === x.status ? ' checked' : ''}><span>${o}</span></label>`).join('')}</fieldset>
+      <label class="fld"><span>조치 내용</span><textarea name="note" rows="4" maxlength="2000" placeholder="처리한 내용을 적어 주세요.">${esc(x.note)}</textarea></label>`,
+    run: async d => {
+      // 바뀐 것만 보냅니다. 하나만 저장된 뒤 실패해도 다시 누르면 나머지가 저장됩니다.
+      const id = { row: x.row, key: x.key };
+      if (d.note.trim() !== x.note.trim()) { await call('note', Object.assign({ note: d.note }, id)); x.note = d.note; }
+      if (d.status && d.status !== x.status) { await call('status', Object.assign({ status: d.status }, id)); x.status = d.status; }
+      toast('저장했습니다.'); refresh();
+    }
   });
   else ask({
     title: '🗑️ 접수 내역 삭제', ok: '삭제', danger: true, body: `${head}<p>시트에서도 지워지며 되돌릴 수 없습니다.</p>`,

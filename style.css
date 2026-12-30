@@ -135,6 +135,13 @@ select{width:auto;min-height:36px;padding:5px 10px;font-size:14px;font-weight:60
 ::placeholder{color:#8a94a8}
 .formcard{max-width:720px;margin:0 auto}
 .formcard .u228-in{padding:28px}
+.pickst{display:flex;gap:8px;margin:16px 0 0;padding:0;border:0}
+.pickst legend{margin-bottom:6px;padding:0;font-size:15px;font-weight:700}
+.pickst label{position:relative;flex:1;cursor:pointer}
+.pickst input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pickst span{display:block;padding:9px 6px;border:1px solid var(--line2);border-radius:14px;background:#fff;text-align:center;font-weight:700;white-space:nowrap}
+.pickst input:checked+span{border-color:var(--primary);background:var(--primary);color:#fff}
+.pickst input:focus-visible+span{box-shadow:0 0 0 4px rgba(59,99,246,.25)}
 .f2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .fld{display:block;margin-top:16px}
 .fld>span{display:block;margin-bottom:6px;font-size:15px;font-weight:700}

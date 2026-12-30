@@ -7,8 +7,8 @@
  *  - Settings   : 학교명 | 업체명 | (사용 안 함) | 연락처 | 방문일 | 공지
  *
  * 비밀번호는 [프로젝트 설정 > 스크립트 속성] 에 둡니다. 둘 다 있어야 로그인할 수 있습니다.
- *  - ADMIN_PASSWORD : 관리자 (상태 변경, 조치 입력, 삭제, 설정)
- *  - USER_PASSWORD  : 사용자 (현황 보기, 수리 접수)
+ *  - ADMIN_PASSWORD : 관리자 (연락처·사진 보기, 삭제, 설정)
+ *  - USER_PASSWORD  : 사용자 (현황 보기, 수리 접수, 상태 변경, 조치 입력)
  * 이름이 _ 로 끝나는 함수는 웹 화면에서 직접 부를 수 없습니다.
  */
 const SHEET_NAME = "유지보수_DB";
@@ -49,8 +49,11 @@ function route_(action, p, token) {
     case "list": return { admin: admin, list: getList_(admin) };
     case "logout": CacheService.getScriptCache().remove("ses_" + token); return {};
     case "add": return withLock_(function () { return add_(p); });
+    // 상태 변경과 조치 입력은 로그인한 교직원이면 관리자 비밀번호 없이 할 수 있습니다.
+    case "status": return withLock_(function () { return setStatus_(p); });
+    case "note": return withLock_(function () { return setNote_(p); });
   }
-  const adminActions = { status: setStatus_, note: setNote_, remove: remove_, settings: saveSettings_ };
+  const adminActions = { remove: remove_, settings: saveSettings_ };
   if (!Object.prototype.hasOwnProperty.call(adminActions, action)) throw new Error("알 수 없는 요청입니다.");
   if (!admin) throw new Error("관리자 로그인이 필요합니다.");
   return withLock_(function () { return adminActions[action](p); });
@@ -198,7 +201,7 @@ function savePhoto_(photo) {
   return file.getUrl();
 }
 
-/* ---------- 관리자 작업 ---------- */
+/* ---------- 상태·조치 (교직원) / 삭제·설정 (관리자) ---------- */
 function checkedRow_(p) {
   const s = sheet_(SHEET_NAME), row = Number(p.row);
   if (!(row >= 2 && row <= s.getLastRow()) || Math.floor(row) !== row) throw new Error("접수 내역을 찾을 수 없습니다.");
