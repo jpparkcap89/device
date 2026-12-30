@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>율포초 정보기기 유지보수</title>
+<meta name="description" content="율포초등학교 정보기기 수리 요청 접수와 처리 현황">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='30' fill='%233b63f6'/%3E%3Ctext x='50' y='68' font-size='50' text-anchor='middle'%3E🛠%3C/text%3E%3C/svg%3E">
+<script>
+/* 첫 화면 인트로(차오르는 물결): 움직임 줄이기 설정이면 건너뜁니다 */
+try { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro'); } catch (e) {}
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div id="introVeil" aria-hidden="true"></div><div id="introTide" aria-hidden="true"></div>
+
+<header class="top"><div class="wrap bar">
+  <div class="brand"><div class="mark" aria-hidden="true">율</div><div>
+    <h1 id="appTitle">정보기기 <span class="grad">유지보수</span></h1>
+    <p id="school">율포초등학교</p>
+  </div></div>
+  <div class="nav">
+    <div class="tabs" id="tabs" role="tablist" aria-label="메뉴">
+      <span class="tab-th" aria-hidden="true"></span>
+      <button class="tab on" type="button" role="tab" data-v="list">📊 대시보드</button>
+      <button class="tab" type="button" role="tab" data-v="form">📝 접수</button>
+    </div>
+    <button class="btn ghost" type="button" id="adminBtn">🔐 관리자</button>
+    <button class="btn ghost" type="button" id="logoutBtn" hidden>로그아웃</button>
+  </div>
+</div></header>
+
+<main class="wrap" id="main">
+  <section class="load" id="loading">
+    <!-- Lucian UX/UI Prompt #080 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#080 -->
+    <div class="ux u080" id="syncLoader">
+      <div class="u080-sys" aria-hidden="true">
+        <div class="u080-o" style="--d:210px;--t:-18deg"></div>
+        <div class="u080-o" style="--d:150px;--t:24deg"></div>
+        <div class="u080-o" style="--d:100px;--t:-58deg"></div>
+        <span class="u080-wave"></span>
+        <span class="u080-core"><svg viewBox="0 0 34 34"><path d="M9 17.5l5.5 5.5L25.5 12"/></svg></span>
+      </div>
+      <div class="u080-msg" role="status" aria-live="polite"><div class="u080-t"><b>구글 시트에 연결하는 중</b></div><p class="u080-sub">잠시만 기다려 주세요</p></div>
+    </div>
+  </section>
+  <section class="load" id="failed" hidden><div class="u228-c"><div class="u228-in empty"><p id="failMsg"></p><button class="btn" type="button" id="retry">다시 시도</button></div></div></section>
+
+  <section id="v-list" class="page" hidden>
+    <div class="grid"><div class="u228-c tilt"><div class="u228-in hero">
+      <div><h2>기기 수리가 <span class="grad">필요하신가요?</span></h2><p>고장 증상이나 요청 사항을 간편하게 접수하세요.</p></div>
+      <button class="btn" type="button" id="goForm">수리 요청하기</button>
+    </div></div></div>
+    <div class="grid two">
+      <div class="u228-c tilt firm"><div class="u228-in">
+        <h3>📌 <span id="firm">-</span></h3>
+        <dl class="facts"><dt>담당자 연락처</dt><dd id="phone">-</dd><dt>정기 방문</dt><dd id="visit">-</dd></dl>
+        <a class="btn" id="sms" href="#">💬 긴급 요청 문자</a>
+      </div></div>
+      <div class="u228-c tilt note"><div class="u228-in"><h3>🔔 알림 및 참고사항</h3><ul id="notices"></ul></div></div>
+    </div>
+    <div class="grid four" id="stats"></div>
+    <div class="u228-c"><div class="u228-in">
+      <h3>📋 접수 및 조치 현황</h3>
+      <div class="filters">
+        <div class="tabs mini" id="period" role="tablist" aria-label="기간">
+          <span class="tab-th" aria-hidden="true"></span>
+          <button class="tab on" type="button" role="tab" data-v="all">전체 기간</button>
+          <button class="tab" type="button" role="tab" data-v="7">최근 7일</button>
+          <button class="tab" type="button" role="tab" data-v="month">이번 달</button>
+        </div>
+        <select id="status" aria-label="상태"><option value="">전체 상태</option><option>접수</option><option>진행 중</option><option>완료</option></select>
+      </div>
+      <table><thead id="thead"></thead><tbody id="rows"></tbody></table>
+      <div class="pager"><span id="pinfo"></span><div id="pbtn"></div></div>
+    </div></div>
+  </section>
+
+  <section id="v-form" class="page" hidden><div class="u228-c formcard"><div class="u228-in">
+    <h3>📝 정보기기 수리 요청</h3>
+    <form id="form">
+      <div class="f2">
+        <label class="fld"><span>설치 장소 <em>*</em></span><input name="location" required maxlength="100" placeholder="예: 급식실, 3학년 2반 교실"></label>
+        <label class="fld"><span>신청자 성명 <em>*</em></span><input name="from" required maxlength="50" autocomplete="name" placeholder="예: 홍길동"></label>
+      </div>
+      <label class="fld"><span>연락처 <em>*</em></span><input name="contacts" type="tel" required maxlength="15" autocomplete="tel" placeholder="휴대전화 또는 내선번호"></label>
+      <label class="fld"><span>고장 내용 및 요청 사항 <em>*</em></span><textarea name="descriptions" rows="4" required maxlength="2000" placeholder="증상을 구체적으로 적어 주세요."></textarea></label>
+      <div class="fld"><span>관련 사진 (선택)</span>
+        <label class="pick"><img id="thumb" alt="" hidden><b id="pickTxt">📷 사진 선택 또는 촬영</b><input type="file" id="photo" accept="image/*"></label>
+        <button class="btn ghost sm" type="button" id="unpick" hidden>사진 빼기</button></div>
+      <p class="hint">연락처와 사진은 관리자에게만 보입니다. 고장 내용은 현황 목록에 공개되니 <b>기기 비밀번호는 적지 마세요.</b></p>
+      <div class="end"><button class="btn ghost" type="button" id="cancel">취소</button><button class="btn" type="submit" id="send">접수하기</button></div>
+    </form>
+  </div></div></section>
+</main>
+<footer>© 2026 CAP89 · 율포초등학교 정보기기 유지보수</footer>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js?v=1"></script>
+</body>
+</html>

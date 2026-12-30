@@ -1,0 +1,199 @@
+/**
+ * 율포초등학교 정보기기 유지보수 - 백엔드 (구글 시트 DB + JSON API)
+ * 화면(프론트엔드): https://device.yulpo.es.kr (깃허브 jpparkcap89/device)
+ *
+ * 시트 구조는 기존과 같습니다.
+ *  - 유지보수_DB : 상태 | 접수일 | 위치 | 접수자 | 연락처 | 고장내역 | 완료일 | 조치내용 | 사진
+ *  - Settings   : 학교명 | 업체명 | 비밀번호 | 연락처 | 방문일 | 공지 | (비밀번호: 있으면 이 칸 우선)
+ * 이름이 _ 로 끝나는 함수는 웹 화면에서 직접 부를 수 없습니다.
+ */
+const SHEET_NAME = "유지보수_DB";
+const SETTINGS_SHEET_NAME = "Settings";
+const SITE_URL = "https://device.yulpo.es.kr";
+const STATUSES = ["접수", "진행 중", "완료"];
+const SESSION_SEC = 21600; // 관리자 로그인 유지: 6시간
+const MAX_FAIL = 10;       // 10분 안에 비밀번호를 이만큼 틀리면 잠시 잠금
+
+function doGet() {
+  return HtmlService.createHtmlOutput(
+    '<div style="font-family:Pretendard,\'Noto Sans KR\',sans-serif;text-align:center;padding:80px 20px;color:#24324a">' +
+    '<h2>🛠️ 정보기기 유지보수 앱이 새 주소로 옮겼습니다</h2>' +
+    '<p><a target="_top" style="display:inline-block;margin-top:12px;padding:12px 24px;border-radius:999px;background:#3b63f6;color:#fff;text-decoration:none;font-weight:700" href="' +
+    SITE_URL + '">device.yulpo.es.kr 열기</a></p></div>')
+    .setTitle("정보기기 유지보수 - 새 주소 안내")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1");
+}
+
+function doPost(e) {
+  let out;
+  try {
+    const req = JSON.parse(e.postData.contents);
+    out = { ok: true, data: route_(String(req.action || ""), req.payload || {}, String(req.token || "")) };
+  } catch (err) {
+    out = { ok: false, error: err.message || String(err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function route_(action, p, token) {
+  const admin = isAdmin_(token);
+  switch (action) {
+    case "bootstrap": return { admin: admin, app: getAppData_(), list: getList_(admin) };
+    case "list": return { admin: admin, list: getList_(admin) };
+    case "login": return login_(p.password);
+    case "logout": CacheService.getScriptCache().remove("adm_" + token); return {};
+    case "add": return withLock_(function () { return add_(p); });
+  }
+  const adminActions = { status: setStatus_, note: setNote_, remove: remove_, settings: saveSettings_ };
+  if (!Object.prototype.hasOwnProperty.call(adminActions, action)) throw new Error("알 수 없는 요청입니다.");
+  if (!admin) throw new Error("관리자 로그인이 필요합니다.");
+  return withLock_(function () { return adminActions[action](p); });
+}
+
+/* ---------- 공통 ---------- */
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw new Error("다른 작업이 진행 중입니다. 잠시 뒤 다시 시도해 주세요.");
+  try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+}
+function sheet_(name) {
+  const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!s) throw new Error(name + " 시트를 찾을 수 없습니다.");
+  return s;
+}
+// 입력값이 수식으로 실행되지 않게 막습니다.
+function text_(v, max) {
+  const s = String(v === undefined || v === null ? "" : v).trim().slice(0, max || 2000);
+  return /^[=+\-@']/.test(s) ? "'" + s : s;
+}
+function day_(v) {
+  if (!v) return "";
+  const d = new Date(v);
+  return isNaN(d) ? String(v) : Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd");
+}
+function today_() { return day_(new Date()); }
+function maskName_(s) {
+  s = String(s || "").trim();
+  if (s.length < 2) return s;
+  if (s.length === 2) return s[0] + "○";
+  return s[0] + "○".repeat(s.length - 2) + s[s.length - 1];
+}
+// 행 번호가 밀렸을 때 엉뚱한 행을 고치지 않도록 내용으로 만든 확인 값
+function rowKey_(r) {
+  const src = [day_(r[1]), r[2], r[3], r[5]].join("|");
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, src, Utilities.Charset.UTF_8)).slice(0, 12);
+}
+
+/* ---------- 관리자 ---------- */
+function password_() {
+  const r = sheet_(SETTINGS_SHEET_NAME).getRange(2, 1, 1, 7).getValues()[0];
+  return String(r[6]).trim() || String(r[2]).trim();
+}
+function isAdmin_(token) {
+  return !!token && CacheService.getScriptCache().get("adm_" + token) === "1";
+}
+function login_(pw) {
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get("fails") || 0);
+  if (fails >= MAX_FAIL) throw new Error("비밀번호를 여러 번 틀려 잠시 잠겼습니다. 10분 뒤 다시 시도해 주세요.");
+  const correct = password_();
+  if (!correct) throw new Error("Settings 시트에 관리자 비밀번호를 먼저 입력해 주세요.");
+  if (String(pw || "").trim() !== correct) {
+    cache.put("fails", String(fails + 1), 600);
+    throw new Error("관리자 비밀번호가 틀렸습니다.");
+  }
+  cache.remove("fails");
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  cache.put("adm_" + token, "1", SESSION_SEC);
+  return { token: token };
+}
+
+/* ---------- 조회 ---------- */
+function getAppData_() {
+  const r = sheet_(SETTINGS_SHEET_NAME).getRange(2, 1, 1, 7).getValues()[0];
+  return {
+    schoolName: String(r[0] || "율포초등학교"),
+    company: { name: String(r[1] || "-"), phone: String(r[3] || ""), visitDay: String(r[4] || "-") },
+    notices: String(r[5] || "").split("\n").map(function (n) { return n.trim(); }).filter(String)
+  };
+}
+// 연락처와 사진 주소는 관리자에게만 보내고, 이름은 가운데를 가립니다.
+function getList_(admin) {
+  const rows = sheet_(SHEET_NAME).getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r[0] && !r[1] && !r[2] && !r[5]) continue;
+    const o = {
+      row: i + 1, key: rowKey_(r), status: String(r[0] || "접수"), received: day_(r[1]),
+      location: String(r[2] || ""), from: admin ? String(r[3] || "") : maskName_(r[3]),
+      desc: String(r[5] || ""), fixed: day_(r[6]), note: String(r[7] || ""), hasPhoto: !!r[8]
+    };
+    if (admin) {
+      let c = String(r[4] === undefined || r[4] === null ? "" : r[4]).trim();
+      if (/^[1-9]\d{8,}$/.test(c)) c = "0" + c;
+      o.contacts = c;
+      o.photo = String(r[8] || "");
+    }
+    out.push(o);
+  }
+  return out;
+}
+
+/* ---------- 접수 ---------- */
+function add_(p) {
+  const location = text_(p.location, 100), from = text_(p.from, 50), desc = text_(p.descriptions, 2000);
+  const contacts = String(p.contacts || "").trim().slice(0, 30);
+  if (!location || !from || !contacts || !desc) throw new Error("필수 항목을 모두 입력해 주세요.");
+  const url = p.photo && p.photo.data ? savePhoto_(p.photo) : "";
+  sheet_(SHEET_NAME).appendRow(["접수", today_(), location, from, "'" + contacts, desc, "", "", url]);
+  return {};
+}
+function savePhoto_(photo) {
+  const m = /^image\/(jpeg|png|webp|gif)$/.exec(String(photo.type || ""));
+  if (!m) throw new Error("사진 파일만 올릴 수 있습니다.");
+  if (String(photo.data).length > 7000000) throw new Error("사진 용량이 너무 큽니다.");
+  const name = "유지보수_" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd_HHmmss") + "." + m[1].replace("jpeg", "jpg");
+  const blob = Utilities.newBlob(Utilities.base64Decode(photo.data), photo.type, name);
+  const parents = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+  const file = (parents.hasNext() ? parents.next() : DriveApp.getRootFolder()).createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return file.getUrl();
+}
+
+/* ---------- 관리자 작업 ---------- */
+function checkedRow_(p) {
+  const s = sheet_(SHEET_NAME), row = Number(p.row);
+  if (!(row >= 2 && row <= s.getLastRow()) || Math.floor(row) !== row) throw new Error("접수 내역을 찾을 수 없습니다.");
+  if (rowKey_(s.getRange(row, 1, 1, 9).getValues()[0]) !== p.key) throw new Error("목록이 바뀌었습니다. 새로 고친 뒤 다시 시도해 주세요.");
+  return { s: s, row: row };
+}
+function setStatus_(p) {
+  if (STATUSES.indexOf(p.status) < 0) throw new Error("잘못된 상태입니다.");
+  const t = checkedRow_(p), cell = t.s.getRange(t.row, 7);
+  t.s.getRange(t.row, 1).setValue(p.status);
+  if (p.status !== "완료") cell.setValue("");
+  else if (!cell.getValue()) cell.setValue(today_());
+  return { fixed: day_(cell.getValue()) };
+}
+function setNote_(p) {
+  const t = checkedRow_(p);
+  t.s.getRange(t.row, 8).setValue(text_(p.note, 2000));
+  return {};
+}
+function remove_(p) {
+  const t = checkedRow_(p);
+  t.s.deleteRow(t.row);
+  return {};
+}
+function saveSettings_(p) {
+  const s = sheet_(SETTINGS_SHEET_NAME), r = s.getRange(2, 1, 1, 7).getValues()[0];
+  const np = String(p.newPassword || "").trim();
+  if (np && np.length < 6) throw new Error("새 비밀번호는 6자 이상으로 정해 주세요.");
+  s.getRange(2, 1, 1, 2).setValues([[text_(p.schoolName, 50), text_(p.companyName, 50)]]);
+  s.getRange(2, 4, 1, 3).setValues([["'" + String(p.phone || "").trim().slice(0, 30), text_(p.visitDay, 100), text_(p.notices, 5000)]]);
+  if (np) {
+    s.getRange(2, String(r[6]).trim() ? 7 : 3).setValue("'" + np);
+  }
+  return { app: getAppData_() };
+}
