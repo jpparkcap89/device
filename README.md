@@ -2,6 +2,7 @@
 
 - 화면: `index.html` → https://device.yulpo.es.kr (GitHub Pages)
 - 백엔드·DB: 구글 앱스 스크립트 + 구글 시트. `gas/Code.gs` 를 앱스 스크립트의 `Code.gs` 에 붙여 넣고 기존 배포를 새 버전으로 업데이트합니다.
-- 상태 변경, 조치 입력, 삭제, 설정은 관리자 비밀번호로 로그인해야 합니다. 비밀번호는 Settings 시트에만 둡니다.
+- 사용자 비밀번호로 현황 보기와 접수를, 관리자 비밀번호로 상태 변경·조치 입력·삭제·설정을 할 수 있습니다.
+- 비밀번호는 앱스 스크립트의 스크립트 속성 `USER_PASSWORD`, `ADMIN_PASSWORD` 에만 두고 저장소에는 올리지 않습니다.
 
 일부 UI는 [Lucian UX/UI Prompt](https://lucianlabs.dev/uxui-prompt/) (MIT License, (c) 2026 Seokwoooo) #050 #080 #228 #416 #426 을 옮겨 썼습니다.

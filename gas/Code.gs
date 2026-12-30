@@ -4,15 +4,20 @@
  *
  * 시트 구조는 기존과 같습니다.
  *  - 유지보수_DB : 상태 | 접수일 | 위치 | 접수자 | 연락처 | 고장내역 | 완료일 | 조치내용 | 사진
- *  - Settings   : 학교명 | 업체명 | 비밀번호 | 연락처 | 방문일 | 공지 | (비밀번호: 있으면 이 칸 우선)
+ *  - Settings   : 학교명 | 업체명 | (사용 안 함) | 연락처 | 방문일 | 공지
+ *
+ * 비밀번호는 [프로젝트 설정 > 스크립트 속성] 에 둡니다. 둘 다 있어야 로그인할 수 있습니다.
+ *  - ADMIN_PASSWORD : 관리자 (상태 변경, 조치 입력, 삭제, 설정)
+ *  - USER_PASSWORD  : 사용자 (현황 보기, 수리 접수)
  * 이름이 _ 로 끝나는 함수는 웹 화면에서 직접 부를 수 없습니다.
  */
 const SHEET_NAME = "유지보수_DB";
 const SETTINGS_SHEET_NAME = "Settings";
 const SITE_URL = "https://device.yulpo.es.kr";
 const STATUSES = ["접수", "진행 중", "완료"];
-const SESSION_SEC = 21600; // 관리자 로그인 유지: 6시간
-const MAX_FAIL = 10;       // 10분 안에 비밀번호를 이만큼 틀리면 잠시 잠금
+const PW_PROP = { admin: "ADMIN_PASSWORD", user: "USER_PASSWORD" };
+const SESSION_SEC = 21600; // 로그인 유지: 6시간
+const MAX_FAIL = 30;       // 10분 안에 비밀번호를 이만큼 틀리면 잠시 잠금
 
 function doGet() {
   return HtmlService.createHtmlOutput(
@@ -36,12 +41,13 @@ function doPost(e) {
 }
 
 function route_(action, p, token) {
-  const admin = isAdmin_(token);
+  if (action === "login") return login_(p.password);
+  const role = role_(token), admin = role === "admin";
+  if (!role) throw new Error("로그인이 필요합니다.");
   switch (action) {
     case "bootstrap": return { admin: admin, app: getAppData_(), list: getList_(admin) };
     case "list": return { admin: admin, list: getList_(admin) };
-    case "login": return login_(p.password);
-    case "logout": CacheService.getScriptCache().remove("adm_" + token); return {};
+    case "logout": CacheService.getScriptCache().remove("ses_" + token); return {};
     case "add": return withLock_(function () { return add_(p); });
   }
   const adminActions = { status: setStatus_, note: setNote_, remove: remove_, settings: saveSettings_ };
@@ -84,28 +90,39 @@ function rowKey_(r) {
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, src, Utilities.Charset.UTF_8)).slice(0, 12);
 }
 
-/* ---------- 관리자 ---------- */
-function password_() {
-  const r = sheet_(SETTINGS_SHEET_NAME).getRange(2, 1, 1, 7).getValues()[0];
-  return String(r[6]).trim() || String(r[2]).trim();
+/* ---------- 로그인 ---------- */
+function password_(role) {
+  return String(PropertiesService.getScriptProperties().getProperty(PW_PROP[role]) || "").trim();
 }
-function isAdmin_(token) {
-  return !!token && CacheService.getScriptCache().get("adm_" + token) === "1";
+// 세션에 비밀번호의 해시를 함께 적어 두어, 비밀번호를 바꾸면 기존 로그인이 모두 풀립니다.
+function mark_(role) {
+  const h = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, role + "|" + password_(role), Utilities.Charset.UTF_8);
+  return role + "|" + Utilities.base64EncodeWebSafe(h);
+}
+function role_(token) {
+  const v = token ? CacheService.getScriptCache().get("ses_" + token) : null;
+  if (!v) return "";
+  const role = v.split("|")[0];
+  return PW_PROP[role] && password_(role) && v === mark_(role) ? role : "";
+}
+function open_(role) {
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  CacheService.getScriptCache().put("ses_" + token, mark_(role), SESSION_SEC);
+  return token;
 }
 function login_(pw) {
   const cache = CacheService.getScriptCache();
   const fails = Number(cache.get("fails") || 0);
   if (fails >= MAX_FAIL) throw new Error("비밀번호를 여러 번 틀려 잠시 잠겼습니다. 10분 뒤 다시 시도해 주세요.");
-  const correct = password_();
-  if (!correct) throw new Error("Settings 시트에 관리자 비밀번호를 먼저 입력해 주세요.");
-  if (String(pw || "").trim() !== correct) {
+  const admin = password_("admin"), user = password_("user");
+  if (!admin || !user) throw new Error("스크립트 속성에 ADMIN_PASSWORD 와 USER_PASSWORD 를 먼저 입력해 주세요.");
+  if (admin === user) throw new Error("관리자 비밀번호와 사용자 비밀번호를 서로 다르게 정해 주세요.");
+  const v = String(pw || "").trim(), role = v === admin ? "admin" : v === user ? "user" : "";
+  if (!role) {
     cache.put("fails", String(fails + 1), 600);
-    throw new Error("관리자 비밀번호가 틀렸습니다.");
+    throw new Error("비밀번호가 틀렸습니다.");
   }
-  cache.remove("fails");
-  const token = Utilities.getUuid() + Utilities.getUuid();
-  cache.put("adm_" + token, "1", SESSION_SEC);
-  return { token: token };
+  return { token: open_(role), admin: role === "admin" };
 }
 
 /* ---------- 조회 ---------- */
@@ -187,13 +204,15 @@ function remove_(p) {
   return {};
 }
 function saveSettings_(p) {
-  const s = sheet_(SETTINGS_SHEET_NAME), r = s.getRange(2, 1, 1, 7).getValues()[0];
-  const np = String(p.newPassword || "").trim();
-  if (np && np.length < 6) throw new Error("새 비밀번호는 6자 이상으로 정해 주세요.");
+  const s = sheet_(SETTINGS_SHEET_NAME);
+  const na = String(p.newAdmin || "").trim(), nu = String(p.newUser || "").trim();
+  if ((na && na.length < 6) || (nu && nu.length < 6)) throw new Error("새 비밀번호는 6자 이상으로 정해 주세요.");
+  if ((na || password_("admin")) === (nu || password_("user"))) throw new Error("관리자 비밀번호와 사용자 비밀번호를 서로 다르게 정해 주세요.");
   s.getRange(2, 1, 1, 2).setValues([[text_(p.schoolName, 50), text_(p.companyName, 50)]]);
   s.getRange(2, 4, 1, 3).setValues([["'" + String(p.phone || "").trim().slice(0, 30), text_(p.visitDay, 100), text_(p.notices, 5000)]]);
-  if (np) {
-    s.getRange(2, String(r[6]).trim() ? 7 : 3).setValue("'" + np);
-  }
-  return { app: getAppData_() };
+  const next = {};
+  if (na) next.ADMIN_PASSWORD = na;
+  if (nu) next.USER_PASSWORD = nu;
+  if (na || nu) PropertiesService.getScriptProperties().setProperties(next);
+  return { app: getAppData_(), token: na ? open_("admin") : "" };
 }

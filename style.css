@@ -245,3 +245,10 @@ footer{padding:6px 20px 34px;text-align:center;font-size:13.5px;color:var(--mute
   .tilt,.u426-col span,.btn{transition:none!important}
   .tilt{transform:none!important}
 }
+
+/* 로그인 */
+.gate{max-width:440px;margin:7vh auto 0}
+.gate h2{margin:0 0 16px;font-size:1.3rem;line-height:1.4}
+.gate .btn{width:100%}
+.gate .hint{margin:14px 0 0}
+.gate .err{min-height:1.6em;margin:0 0 8px}

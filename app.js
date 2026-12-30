@@ -22,7 +22,8 @@ async function call(action, payload) {
     r = await res.json();
   } catch (e) { throw new Error('서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'); }
   if (!r.ok) {
-    if (/관리자 로그인이 필요/.test(r.error)) { setToken(''); S.admin = false; paint(); }
+    if (/관리자 로그인이 필요/.test(r.error)) { S.admin = false; paint(); }
+    else if (/로그인이 필요/.test(r.error)) { setToken(''); if (S.app) location.reload(); }
     throw new Error(r.error || '서버 오류입니다.');
   }
   return r.data;
@@ -33,16 +34,31 @@ function take(d) {
   if (d.app) S.app = d.app;
   if (d.list) S.list = d.list.sort((a, b) => (ORDER[a.status] || 9) - (ORDER[b.status] || 9) || b.received.localeCompare(a.received) || b.row - a.row);
   S.admin = !!d.admin;
-  if (!S.admin && token) setToken('');
 }
+// 로그인 전에는 비밀번호 화면만 보여 줍니다
+function gate() {
+  $('#loading').hidden = true; $('#login').hidden = false;
+  if (!document.documentElement.classList.contains('intro')) $('#pw').focus();
+}
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault(); const b = $('#loginBtn'), err = $('#loginErr'); if (b.disabled) return;
+  b.disabled = true; b.textContent = '확인 중…'; err.textContent = '';
+  try {
+    setToken((await call('login', { password: $('#pw').value })).token);
+    $('#pw').value = ''; $('#login').hidden = true; $('#loading').hidden = false; window.SyncLoader.start(); boot();
+  } catch (x) { err.textContent = x.message; $('#pw').select(); }
+  b.disabled = false; b.textContent = '들어가기';
+};
 async function boot() {
+  if (!token) return gate();
   const SL = window.SyncLoader, sleep = ms => new Promise(r => setTimeout(r, ms));
   try {
     const d = await call('bootstrap');
     await sleep(Math.max(0, (window.INTRO_END || 0) - performance.now()));
     SL.done(); await sleep(still ? 200 : 950);
-    take(d); $('#loading').hidden = true; show(S.view); paint();
+    take(d); $('#loading').hidden = true; $('#nav').hidden = false; show(S.view); paint();
   } catch (e) {
+    if (!token) return gate();
     SL.fail(); await sleep(1200);
     $('#loading').hidden = true; $('#failMsg').textContent = '⚠️ ' + e.message; $('#failed').hidden = false;
   }
@@ -65,7 +81,7 @@ function paint() {
   $('#notices').innerHTML = a.notices.map(n => `<li>${esc(n)}</li>`).join('') || '<li>등록된 알림이 없습니다.</li>';
   $('#sms').hidden = !c.phone;
   $('#sms').href = `sms:${c.phone.replace(/[^0-9+]/g, '')}?body=${encodeURIComponent(`안녕하세요, ${a.schoolName}입니다.\n장소: \n신청자: \n접수 내역이 긴급하여 문자 드리니 확인 부탁드립니다. 감사합니다.`)}`;
-  $('#adminBtn').textContent = S.admin ? '⚙️ 설정' : '🔐 관리자'; $('#logoutBtn').hidden = !S.admin;
+  $('#adminBtn').textContent = S.admin ? '⚙️ 설정' : '🔐 관리자';
   stats(); table();
 }
 const ST = [['접수', '접수', '📥', '#b45309'], ['진행 중', '진행 중', '🔧', '#3b63f6'], ['완료', '처리 완료', '✅', '#16836d'], ['', '전체 건수', '🗂️', '#5b4fd6']];
@@ -220,8 +236,8 @@ const fld = (l, n, v, a) => `<label class="fld"><span>${l}</span><input name="${
 $('#adminBtn').onclick = () => {
   if (!S.app) return;
   if (!S.admin) return ask({
-    title: '🔐 관리자 로그인', ok: '로그인', body: fld('비밀번호', 'pw', '', 'type="password" required autocomplete="current-password"'),
-    run: async d => { setToken((await call('login', { password: d.pw })).token); take(await call('list')); paint(); toast('관리자로 로그인했습니다.'); }
+    title: '🔐 관리자 로그인', ok: '로그인', body: fld('관리자 비밀번호', 'pw', '', 'type="password" required autocomplete="current-password"'),
+    run: async d => { const r = await call('login', { password: d.pw }); if (!r.admin) throw new Error('관리자 비밀번호가 아닙니다.'); setToken(r.token); take(await call('list')); paint(); toast('관리자로 로그인했습니다.'); }
   });
   const a = S.app, c = a.company;
   ask({
@@ -229,14 +245,13 @@ $('#adminBtn').onclick = () => {
     body: `<div class="f2">${fld('학교명', 'schoolName', a.schoolName, 'required')}${fld('업체명', 'companyName', c.name, 'required')}</div>
       <div class="f2">${fld('담당자 연락처', 'phone', c.phone)}${fld('정기 방문일', 'visitDay', c.visitDay)}</div>
       <label class="fld"><span>알림 (한 줄에 하나씩)</span><textarea name="notices" rows="5">${esc(a.notices.join('\n'))}</textarea></label>
-      ${fld('새 비밀번호 (바꿀 때만, 6자 이상)', 'newPassword', '', 'type="password" minlength="6" autocomplete="new-password"')}`,
-    run: async d => { S.app = (await call('settings', d)).app; paint(); toast('설정을 저장했습니다.'); }
+      <div class="f2">${fld('새 관리자 비밀번호', 'newAdmin', '', 'type="password" minlength="6" autocomplete="new-password" placeholder="바꿀 때만, 6자 이상"')}${fld('새 사용자 비밀번호', 'newUser', '', 'type="password" minlength="6" autocomplete="new-password" placeholder="바꿀 때만, 6자 이상"')}</div>`,
+    run: async d => { const r = await call('settings', d); if (r.token) setToken(r.token); S.app = r.app; paint(); toast('설정을 저장했습니다.'); }
   });
 };
 $('#logoutBtn').onclick = async () => {
-  call('logout').catch(() => {}); setToken(''); S.admin = false;
-  S.list.forEach(x => { delete x.contacts; delete x.photo; });
-  paint(); await refresh();
+  try { await call('logout'); } catch (e) {}
+  setToken(''); location.reload();
 };
 
 /* ---------- 목록 조작 (관리자) ---------- */
@@ -331,7 +346,7 @@ form.onsubmit = async e => {
   const tWrap = root.querySelector('.u080-t'), sub = root.querySelector('.u080-sub');
   const rm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let state = 'run', step = -1;
-  const t0 = performance.now();
+  let t0 = performance.now();
   const sys = root.querySelector('.u080-sys'), core = root.querySelector('.u080-core');
   const O = [[105, -18, 5.5, '#22C3A6', 12], [75, 24, 3.6, '#FF6B8B', 10], [50, -58, 2.2, '#FFB547', 9]];
   const planets = [];
@@ -374,6 +389,7 @@ form.onsubmit = async e => {
     requestAnimationFrame(tick);
   }
   window.SyncLoader = {
+    start() { t0 = performance.now(); },
     done() { if (state !== 'run') return; state = 'done'; root.classList.add('is-done'); title('불러오기를 마쳤어요'); sub.textContent = '방금 · 최신 상태'; },
     fail() { state = 'fail'; root.classList.add('is-fail'); title('불러오지 못했어요'); sub.textContent = '잠시 뒤 다시 시도해 주세요'; }
   };
