@@ -111,14 +111,14 @@ function photoHtml(x) {
   return /^https:\/\//.test(x.photo || '') ? `<a class="soft" href="${esc(x.photo)}" target="_blank" rel="noopener">🖼️ 사진 보기</a>` : '<span class="soft">🖼️ 사진 첨부</span>';
 }
 function rowHtml(x) {
-  const tel = x.contacts ? `<br><a class="nw" href="tel:${esc(x.contacts.replace(/[^0-9+]/g, ''))}">${esc(x.contacts)}</a>` : '';
+  const tel = x.contacts ? `<a class="nw" href="tel:${esc(x.contacts.replace(/[^0-9+]/g, ''))}">${esc(x.contacts)}</a>` : '';
   const opts = Object.keys(ORDER).map(o => `<option${o === x.status ? ' selected' : ''}>${o}</option>`).join('');
   return `<tr>
     <td data-l="상태"><span class="chip s${ORDER[x.status] || 1}">${esc(x.status)}</span></td>
-    <td data-l="접수일" class="nw">${esc(x.received)}</td>
-    <td data-l="위치">${esc(x.location)}</td>
-    <td data-l="접수자"><div>${esc(x.from)}${tel}</div></td>
-    <td data-l="내용"><div><div class="desc">${esc(x.desc)}</div>${photoHtml(x)}${x.note.trim() ? `<div class="memo">💬 ${esc(x.note)}</div>` : ''}</div></td>
+    <td data-l="접수일" class="nw">${x.received ? esc(x.received) : '<span class="soft">날짜 확인</span>'}</td>
+    <td data-l="위치"><div class="loc" title="${esc(x.location)}">${esc(x.location)}</div></td>
+    <td data-l="접수자"><div class="who">${esc(x.from)}${tel}</div></td>
+    <td data-l="내용" class="body"><div class="line"><button class="more" type="button" data-more aria-expanded="false" title="눌러서 전체 내용 보기"><span class="desc">${esc(x.desc)}</span>${x.note.trim() ? `<span class="memo">💬 ${esc(x.note)}</span>` : ''}</button>${photoHtml(x)}</div></td>
     <td data-l="완료일" class="nw">${esc(x.fixed || '-')}</td>
     ${S.admin ? `<td data-l="관리"><div class="acts"><select data-act="status" data-row="${x.row}" aria-label="상태 변경">${opts}</select><button class="btn ghost sm" type="button" data-act="note" data-row="${x.row}">조치</button><button class="btn danger sm" type="button" data-act="del" data-row="${x.row}">삭제</button></div></td>` : ''}</tr>`;
 }
@@ -263,6 +263,8 @@ $('#rows').addEventListener('change', async e => {
   S.sig = ''; await refresh();
 });
 $('#rows').addEventListener('click', e => {
+  const m = e.target.closest('[data-more]');
+  if (m) { m.setAttribute('aria-expanded', String(m.closest('tr').classList.toggle('open'))); return; }
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const x = item(b), head = `<p class="hint"><b>${esc(x.location)}</b> · ${esc(x.desc.slice(0, 80))}</p>`;
   if (b.dataset.act === 'note') ask({

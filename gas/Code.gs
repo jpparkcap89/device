@@ -67,17 +67,37 @@ function sheet_(name) {
   if (!s) throw new Error(name + " 시트를 찾을 수 없습니다.");
   return s;
 }
-// 입력값이 수식으로 실행되지 않게 막습니다.
+// 모든 입력값 앞에 ' 를 붙여 글자 그대로 저장합니다. (1-4 가 날짜로, =A1 이 수식으로 바뀌는 것을 막음)
 function text_(v, max) {
   const s = String(v === undefined || v === null ? "" : v).trim().slice(0, max || 2000);
-  return /^[=+\-@']/.test(s) ? "'" + s : s;
+  return s ? "'" + s : "";
 }
+// 예전에 날짜로 바뀌어 저장된 값(1-4 → 1월 4일)을 다시 "1-4" 로 읽습니다.
+function plain_(v) {
+  if (v === undefined || v === null) return "";
+  return v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), "M-d") : String(v);
+}
+// 날짜를 yyyy-MM-dd 로 읽습니다. 잘못 입력된 값은 뜻이 분명할 때만 바로잡고, 알 수 없으면 빈칸을 돌려줍니다.
 function day_(v) {
-  if (!v) return "";
-  const d = new Date(v);
-  return isNaN(d) ? String(v) : Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  if (v === "" || v === undefined || v === null) return "";
+  let s;
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    // 날짜 서식 칸에 20251217 처럼 숫자만 넣으면 5만 몇 년으로 바뀝니다. 원래 숫자로 되돌립니다.
+    s = y > 50000 ? String(Math.round((Date.UTC(y, v.getMonth(), v.getDate()) - Date.UTC(1899, 11, 30)) / 86400000))
+      : y + "-" + (v.getMonth() + 1) + "-" + v.getDate();
+  } else s = String(v).trim();
+  const m = /^(20\d\d)(\d\d)(\d\d)$/.exec(s)                                // 20261015
+    || /^(20\d\d)\D+(\d{1,2})\D+(\d{1,2})(?!\d)/.exec(s)                    // 2026-10-15, 2026. 10. 15
+    || /^(20\d\d)(\d{1,2})[-.\/](\d\d)$/.exec(s)                            // 202611-26, 20264.29
+    || /^(200[2-4]\d)-(\d{1,2})-(\d{1,2})$/.exec(s);                        // 20026-05-13 (0을 한 번 더 누름)
+  if (!m) return "";
+  const y = Number(m[1].length === 5 ? "20" + m[1].slice(3) : m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const t = new Date(y, mo - 1, d);
+  if (t.getMonth() !== mo - 1 || t.getDate() !== d) return "";
+  return y + "-" + ("0" + mo).slice(-2) + "-" + ("0" + d).slice(-2);
 }
-function today_() { return day_(new Date()); }
+function today_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); }
 function maskName_(s) {
   s = String(s || "").trim();
   if (s.length < 2) return s;
@@ -130,7 +150,7 @@ function getAppData_() {
   const r = sheet_(SETTINGS_SHEET_NAME).getRange(2, 1, 1, 7).getValues()[0];
   return {
     schoolName: String(r[0] || "율포초등학교"),
-    company: { name: String(r[1] || "-"), phone: String(r[3] || ""), visitDay: String(r[4] || "-") },
+    company: { name: String(r[1] || "-"), phone: String(r[3] || ""), visitDay: plain_(r[4]) || "-" },
     notices: String(r[5] || "").split("\n").map(function (n) { return n.trim(); }).filter(String)
   };
 }
@@ -143,8 +163,8 @@ function getList_(admin) {
     if (!r[0] && !r[1] && !r[2] && !r[5]) continue;
     const o = {
       row: i + 1, key: rowKey_(r), status: String(r[0] || "접수"), received: day_(r[1]),
-      location: String(r[2] || ""), from: admin ? String(r[3] || "") : maskName_(r[3]),
-      desc: String(r[5] || ""), fixed: day_(r[6]), note: String(r[7] || ""), hasPhoto: !!r[8]
+      location: plain_(r[2]), from: admin ? String(r[3] || "") : maskName_(r[3]),
+      desc: plain_(r[5]), fixed: day_(r[6]), note: plain_(r[7]), hasPhoto: !!r[8]
     };
     if (admin) {
       let c = String(r[4] === undefined || r[4] === null ? "" : r[4]).trim();
