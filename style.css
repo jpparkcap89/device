@@ -68,6 +68,10 @@ main{padding-top:24px!important;padding-bottom:40px!important}
 .hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
 .hero h2{margin:0;font-size:25px;font-weight:850;letter-spacing:-.028em;line-height:1.35}
 .hero p{margin:4px 0 0;color:var(--muted)}
+.hero-act{display:flex;align-items:center;gap:20px}
+.qr{margin:0;display:flex;align-items:center;gap:12px}
+.qr img{display:block;width:104px;height:104px;border-radius:12px;border:1px solid var(--line2);background:#fff}
+.qr figcaption{font-size:13.5px;line-height:1.5;color:var(--muted)}
 h3{margin:0;font-size:18px;font-weight:750;letter-spacing:-.02em;line-height:1.4}
 .firm{--tint:linear-gradient(140deg,#e9f0ff,#fdfeff 75%)}
 .note{--tint:linear-gradient(140deg,#fff3d8,#fffdf8 75%)}
@@ -248,6 +252,8 @@ footer{padding:6px 20px 34px;text-align:center;font-size:13.5px;color:var(--mute
   td.empty{display:block;padding:30px 0}
   td.empty::before{content:none}
 }
+/* 휴대폰에서는 이미 접속한 화면이라 QR 코드를 숨김 */
+@media (max-width:760px){.qr{display:none}}
 @media (max-width:520px){
   h1{font-size:19px}
   .wrap{padding-left:14px;padding-right:14px}
