@@ -70,7 +70,7 @@ main{padding-top:24px!important;padding-bottom:40px!important}
 .hero p{margin:4px 0 0;color:var(--muted)}
 .hero-act{display:flex;align-items:center;gap:20px}
 .qr{margin:0;display:flex;align-items:center;gap:12px}
-.qr img{display:block;width:104px;height:104px;border-radius:12px;border:1px solid var(--line2);background:#fff}
+.qr img{display:block;width:116px;height:116px;border-radius:12px;border:1px solid var(--line2);background:#fff}
 .qr figcaption{font-size:13.5px;line-height:1.5;color:var(--muted)}
 h3{margin:0;font-size:18px;font-weight:750;letter-spacing:-.02em;line-height:1.4}
 .firm{--tint:linear-gradient(140deg,#e9f0ff,#fdfeff 75%)}

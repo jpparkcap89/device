@@ -9,6 +9,13 @@ let token = '';
 try { token = sessionStorage.getItem('device_token') || ''; } catch (e) {}
 function setToken(t) { token = t; try { t ? sessionStorage.setItem('device_token', t) : sessionStorage.removeItem('device_token'); } catch (e) {} }
 
+// QR 로 들어온 주소(#p=사용자 비밀번호)는 읽자마자 주소창에서 지웁니다
+let qrPw = '';
+if (location.hash.startsWith('#p=')) {
+  try { qrPw = decodeURIComponent(location.hash.slice(3)); } catch (e) {}
+  history.replaceState(null, '', location.pathname);
+}
+
 function toast(msg, bad) {
   const d = document.createElement('div');
   d.textContent = msg; if (bad) d.className = 'bad';
@@ -32,8 +39,14 @@ async function call(action, payload) {
 /* ---------- 불러오기 ---------- */
 function take(d) {
   if (d.app) S.app = d.app;
+  if (d.qr) drawQr(d.qr);
   if (d.list) S.list = d.list.sort((a, b) => (ORDER[a.status] || 9) - (ORDER[b.status] || 9) || b.received.localeCompare(a.received) || b.row - a.row);
   S.admin = !!d.admin;
+}
+// 접속 QR: 사용자 비밀번호가 들어 있어 로그인한 화면에서만 그립니다
+function drawQr(pw) {
+  const q = qrcode(0, 'M'); q.addData(location.origin + '/#p=' + encodeURIComponent(pw)); q.make();
+  $('#qr').src = 'data:image/svg+xml,' + encodeURIComponent(q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }));
 }
 // 로그인 전에는 비밀번호 화면만 보여 줍니다
 function gate() {
@@ -50,6 +63,11 @@ $('#loginForm').onsubmit = async e => {
   b.disabled = false; b.textContent = '들어가기';
 };
 async function boot() {
+  if (!token && qrPw) {
+    const p = qrPw; qrPw = '';
+    try { setToken((await call('login', { password: p })).token); }
+    catch (e) { gate(); $('#loginErr').textContent = /틀렸/.test(e.message) ? '비밀번호가 바뀐 예전 QR 코드입니다. 새 QR을 찍거나 비밀번호로 들어와 주세요.' : e.message; return; }
+  }
   if (!token) return gate();
   const SL = window.SyncLoader, sleep = ms => new Promise(r => setTimeout(r, ms));
   try {
@@ -58,7 +76,7 @@ async function boot() {
     SL.done(); await sleep(still ? 200 : 950);
     take(d); $('#loading').hidden = true; $('#nav').hidden = false; show(S.view); paint();
   } catch (e) {
-    if (!token) return gate();
+    if (!token) return qrPw ? boot() : gate();
     SL.fail(); await sleep(1200);
     $('#loading').hidden = true; $('#failMsg').textContent = '⚠️ ' + e.message; $('#failed').hidden = false;
   }
@@ -245,7 +263,7 @@ $('#adminBtn').onclick = () => {
       <div class="f2">${fld('담당자 연락처', 'phone', c.phone)}${fld('정기 방문일', 'visitDay', c.visitDay)}</div>
       <label class="fld"><span>알림 (한 줄에 하나씩)</span><textarea name="notices" rows="5">${esc(a.notices.join('\n'))}</textarea></label>
       <div class="f2">${fld('새 관리자 비밀번호', 'newAdmin', '', 'type="password" minlength="6" autocomplete="new-password" placeholder="바꿀 때만, 6자 이상"')}${fld('새 사용자 비밀번호', 'newUser', '', 'type="password" minlength="6" autocomplete="new-password" placeholder="바꿀 때만, 6자 이상"')}</div>`,
-    run: async d => { const r = await call('settings', d); if (r.token) setToken(r.token); S.app = r.app; paint(); toast('설정을 저장했습니다.'); }
+    run: async d => { const r = await call('settings', d); if (r.token) setToken(r.token); S.app = r.app; if (r.qr) drawQr(r.qr); paint(); toast('설정을 저장했습니다.'); }
   });
 };
 $('#logoutBtn').onclick = async () => {

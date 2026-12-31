@@ -45,7 +45,7 @@ function route_(action, p, token) {
   const role = role_(token), admin = role === "admin";
   if (!role) throw new Error("로그인이 필요합니다.");
   switch (action) {
-    case "bootstrap": return { admin: admin, app: getAppData_(), list: getList_(admin) };
+    case "bootstrap": return { admin: admin, app: getAppData_(), list: getList_(admin), qr: password_("user") }; // qr: 접속 QR 에 넣을 사용자 비밀번호 (로그인한 뒤에만 보냄)
     case "list": return { admin: admin, list: getList_(admin) };
     case "logout": CacheService.getScriptCache().remove("ses_" + token); return {};
     case "add": return withLock_(function () { return add_(p); });
@@ -237,5 +237,5 @@ function saveSettings_(p) {
   if (na) next.ADMIN_PASSWORD = na;
   if (nu) next.USER_PASSWORD = nu;
   if (na || nu) PropertiesService.getScriptProperties().setProperties(next);
-  return { app: getAppData_(), token: na ? open_("admin") : "" };
+  return { app: getAppData_(), qr: password_("user"), token: na ? open_("admin") : "" };
 }

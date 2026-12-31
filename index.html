@@ -13,7 +13,7 @@
 try { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro'); } catch (e) {}
 </script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
@@ -65,7 +65,7 @@ try { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.docu
       <div><h2>기기 수리가 <span class="grad">필요하신가요?</span></h2><p>고장 증상이나 요청 사항을 간편하게 접수하세요.</p></div>
       <div class="hero-act">
         <button class="btn" type="button" id="goForm">수리 요청하기</button>
-        <figure class="qr"><img src="qr.svg" width="104" height="104" alt="device.yulpo.es.kr 접속 QR 코드"><figcaption>📱 휴대폰으로 찍어<br>사진과 함께 접수</figcaption></figure>
+        <figure class="qr"><img id="qr" src="qr.svg" width="116" height="116" alt="비밀번호 없이 접속하는 QR 코드"><figcaption>📱 휴대폰으로 찍으면<br>비밀번호 없이 바로 접속</figcaption></figure>
       </div>
     </div></div></div>
     <div class="grid two">
@@ -113,6 +113,7 @@ try { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.docu
 <footer>© 2026 CAP89 · 율포초등학교 정보기기 유지보수</footer>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=4"></script>
+<script src="qrcode.js"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
